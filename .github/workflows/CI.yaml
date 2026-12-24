@@ -4,9 +4,10 @@ on: workflow_dispatch
 
 jobs:
   compile:
-    runs-on: ubuntu-latest
+    runs-on: SAIKU007
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout the code
+        uses: actions/checkout@v4
         
       - name: Set up JDK 17
         uses: actions/setup-java@v4
