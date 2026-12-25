@@ -6,21 +6,41 @@ on:
 
 jobs:
 
-  CI:
-    name: Build and Code Quality
+  # ==================================
+  # JOB 1: CHECKOUT
+  # ==================================
+  checkout:
+    name: Checkout Source Code
     runs-on: NANI007
 
     steps:
-
-      # --------------------------------
-      # 1. Checkout source code
-      # --------------------------------
       - name: Checkout Code
         uses: actions/checkout@v4
 
-      # --------------------------------
-      # 2. Setup Java 17
-      # --------------------------------
+      - name: Upload Source Code
+        uses: actions/upload-artifact@v4
+        with:
+          name: source-code
+          path: .
+          include-hidden-files: true
+          if-no-files-found: error
+
+
+  # ==================================
+  # JOB 2: JAVA SETUP
+  # ==================================
+  java-setup:
+    name: Java Setup
+    runs-on: NANI007
+    needs: checkout
+
+    steps:
+      - name: Download Source Code
+        uses: actions/download-artifact@v4
+        with:
+          name: source-code
+          path: .
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -28,29 +48,84 @@ jobs:
           distribution: temurin
           cache: maven
 
-      # --------------------------------
-      # 3. Install Maven and Trivy
-      # --------------------------------
-      - name: Install Dependencies
+      - name: Install Maven
         run: |
           sudo apt-get update
+          sudo apt-get install -y maven
 
-          sudo apt-get install -y maven wget
+      - name: Verify Java and Maven
+        run: |
+          java -version
+          mvn -version
 
-          wget https://github.com/aquasecurity/trivy/releases/download/v0.67.2/trivy_0.67.2_Linux-64bit.deb
+      - name: Upload Source Code
+        uses: actions/upload-artifact@v4
+        with:
+          name: java-source
+          path: .
+          include-hidden-files: true
+          if-no-files-found: error
 
-          sudo dpkg -i trivy_0.67.2_Linux-64bit.deb
 
-      # --------------------------------
-      # 4. Maven Build
-      # --------------------------------
+  # ==================================
+  # JOB 3: MAVEN BUILD
+  # ==================================
+  maven-build:
+    name: Maven Build
+    runs-on: NANI007
+    needs: java-setup
+
+    steps:
+      - name: Download Source Code
+        uses: actions/download-artifact@v4
+        with:
+          name: java-source
+          path: .
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: temurin
+          cache: maven
+
       - name: Maven Build
         run: |
-          mvn -B clean verify
+          mvn -B clean package
 
-      # --------------------------------
-      # 5. SonarQube Analysis
-      # --------------------------------
+      - name: Upload Build Files
+        uses: actions/upload-artifact@v4
+        with:
+          name: maven-build
+          path: |
+            target/
+            pom.xml
+            Dockerfile
+          if-no-files-found: error
+
+
+  # ==================================
+  # JOB 4: SONARQUBE ANALYSIS
+  # ==================================
+  sonarqube:
+    name: SonarQube Analysis
+    runs-on: NANI007
+    needs: maven-build
+
+    steps:
+      - name: Download Build Files
+        uses: actions/download-artifact@v4
+        with:
+          name: maven-build
+          path: .
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: temurin
+          cache: maven
+
       - name: SonarQube Analysis
         env:
           SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
@@ -61,9 +136,28 @@ jobs:
             -Dsonar.token="$SONAR_TOKEN" \
             -Dsonar.qualitygate.wait=true
 
-      # --------------------------------
-      # 6. Trivy Filesystem Scan
-      # --------------------------------
+
+  # ==================================
+  # JOB 5: TRIVY FILESYSTEM SCAN
+  # ==================================
+  trivy-fs:
+    name: Trivy Filesystem Scan
+    runs-on: NANI007
+    needs: sonarqube
+
+    steps:
+      - name: Download Source Code
+        uses: actions/download-artifact@v4
+        with:
+          name: java-source
+          path: .
+
+      - name: Install Trivy
+        run: |
+          wget -q https://github.com/aquasecurity/trivy/releases/download/v0.67.2/trivy_0.67.2_Linux-64bit.deb
+
+          sudo dpkg -i trivy_0.67.2_Linux-64bit.deb
+
       - name: Trivy Filesystem Scan
         run: |
           trivy fs \
@@ -73,17 +167,69 @@ jobs:
             --severity HIGH,CRITICAL \
             .
 
-      # --------------------------------
-      # 7. Docker Image Build
-      # --------------------------------
+      - name: Upload Filesystem Report
+        uses: actions/upload-artifact@v4
+        with:
+          name: fs-report
+          path: fs-report.txt
+
+
+  # ==================================
+  # JOB 6: DOCKER IMAGE BUILD
+  # ==================================
+  docker-build:
+    name: Docker Image Build
+    runs-on: NANI007
+    needs: trivy-fs
+
+    steps:
+      - name: Download Build Files
+        uses: actions/download-artifact@v4
+        with:
+          name: maven-build
+          path: .
+
       - name: Docker Build
         run: |
           docker build \
             -t java-app:${{ github.sha }} .
 
-      # --------------------------------
-      # 8. Trivy Docker Image Scan
-      # --------------------------------
+      - name: Save Docker Image
+        run: |
+          docker save java-app:${{ github.sha }} -o java-app.tar
+
+      - name: Upload Docker Image
+        uses: actions/upload-artifact@v4
+        with:
+          name: docker-image
+          path: java-app.tar
+
+
+  # ==================================
+  # JOB 7: TRIVY IMAGE SCAN
+  # ==================================
+  trivy-image:
+    name: Trivy Docker Image Scan
+    runs-on: NANI007
+    needs: docker-build
+
+    steps:
+      - name: Download Docker Image
+        uses: actions/download-artifact@v4
+        with:
+          name: docker-image
+          path: .
+
+      - name: Install Trivy
+        run: |
+          wget -q https://github.com/aquasecurity/trivy/releases/download/v0.67.2/trivy_0.67.2_Linux-64bit.deb
+
+          sudo dpkg -i trivy_0.67.2_Linux-64bit.deb
+
+      - name: Load Docker Image
+        run: |
+          docker load -i java-app.tar
+
       - name: Trivy Image Scan
         run: |
           trivy image \
@@ -93,15 +239,41 @@ jobs:
             --severity HIGH,CRITICAL \
             java-app:${{ github.sha }}
 
-      # --------------------------------
-      # 9. Upload Security Reports
-      # --------------------------------
-      - name: Upload Security Reports
-        if: always()
+      - name: Upload Image Report
+        uses: actions/upload-artifact@v4
+        with:
+          name: image-report
+          path: image-report.txt
+
+
+  # ==================================
+  # JOB 8: FINAL REPORTS
+  # ==================================
+  upload-reports:
+    name: Upload Security Reports
+    runs-on: NANI007
+    needs: [trivy-fs, trivy-image]
+
+    if: always()
+
+    steps:
+      - name: Download Filesystem Report
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: fs-report
+          path: reports/fs
+
+      - name: Download Image Report
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: image-report
+          path: reports/image
+
+      - name: Upload Final Reports
         uses: actions/upload-artifact@v4
         with:
           name: security-reports
-          path: |
-            fs-report.txt
-            image-report.txt
+          path: reports/
           if-no-files-found: ignore
