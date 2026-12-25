@@ -89,18 +89,20 @@ jobs:
         run: |
           mvn -B clean verify
 
-      - name: Validate SonarQube Configuration
+      
+      # SONARQUBE CONFIGURATION VALIDATION
+      - name: Validate SonarQube Secrets
         env:
           SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         run: |
           if [ -z "$SONAR_HOST_URL" ]; then
-            echo "ERROR: SONAR_HOST_URL secret is missing"
+            echo "ERROR: SONAR_HOST_URL is missing"
             exit 1
           fi
 
           if [ -z "$SONAR_TOKEN" ]; then
-            echo "ERROR: SONAR_TOKEN secret is missing"
+            echo "ERROR: SONAR_TOKEN is missing"
             exit 1
           fi
 
@@ -114,6 +116,7 @@ jobs:
 
           echo "SonarQube configuration validated"
 
+      # SONARQUBE ANALYSIS
       - name: SonarQube Analysis
         env:
           SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
@@ -122,6 +125,7 @@ jobs:
           mvn -B sonar:sonar \
             -Dsonar.host.url="$SONAR_HOST_URL" \
             -Dsonar.token="$SONAR_TOKEN" \
+            -Dsonar.projectKey=maven-web-application-kkfunda \
             -Dsonar.qualitygate.wait=true
 
   # JOB 4: TRIVY FILESYSTEM SCAN
