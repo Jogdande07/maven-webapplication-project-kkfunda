@@ -103,7 +103,7 @@ jobs:
   trivy-fs:
     name: Trivy Filesystem Scan
     runs-on: [self-hosted, Linux, X64]
-    needs: sonarqube
+    needs: maven-build
 
     steps:
       - name: Download Source Code
