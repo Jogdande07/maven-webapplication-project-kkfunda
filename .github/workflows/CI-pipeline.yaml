@@ -6,6 +6,7 @@ on:
 
 jobs:
 
+  
   # JOB 1: CHECKOUT
   checkout:
     name: Checkout Source Code
@@ -15,13 +16,10 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
-      - name: Upload Source Code
-        uses: actions/upload-artifact@v4
-        with:
-          name: source-code
-          path: .
-          include-hidden-files: true
-          if-no-files-found: error
+      - name: Verify Source Code
+        run: |
+          echo "Source code checkout successful"
+          ls -la
 
   # JOB 2: JAVA SETUP
   java-setup:
@@ -30,11 +28,8 @@ jobs:
     needs: checkout
 
     steps:
-      - name: Download Source Code
-        uses: actions/download-artifact@v4
-        with:
-          name: source-code
-          path: .
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -51,6 +46,7 @@ jobs:
       - name: Verify Java and Maven
         run: |
           java -version
+          javac -version
           mvn -version
 
       - name: Upload Source Code
