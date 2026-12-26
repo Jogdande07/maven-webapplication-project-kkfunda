@@ -54,7 +54,28 @@ jobs:
 
       - name: Verify Trivy
         run: trivy --version
-        
+
       - name: Run Trivy filesystem scan
         run: trivy fs --severity HIGH,CRITICAL --exit-code 1 --format table .
+  
+  docker-build:
+    runs-on: self-hosted
+    needs: security-check
+    steps:
+      #- uses: actions/checkout@v4
+
+      - name: Build WAR
+        run: mvn clean package -DskipTests
+
+      - name: Build Docker Image
+        run: |
+          docker build --no-cache \
+            -t ${{ secrets.Docker_Repository }}:${{ github.sha }} \
+            -t ${{ secrets.Docker_Repository }}:latest .
+
+      - name: Push images to Docker Hub
+        run: |
+          docker push ${{ secrets.Docker_Repository }}:${{ github.sha }}
+          docker push ${{ secrets.Docker_Repository }}:latest
+
 
