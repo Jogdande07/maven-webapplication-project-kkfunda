@@ -55,5 +55,5 @@ jobs:
           trivy --version
 
       - name: Run Trivy filesystem scan
-        run: trivy fs --severity HIGH,CRITICAL --exit-code 1 .
+        run: trivy fs --severity HIGH,CRITICAL --exit-code 1 --format table .
 
