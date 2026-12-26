@@ -21,7 +21,7 @@
 
     <properties>
         <jdk.version>17</jdk.version>
-        <spring.version>5.3.39</spring.version>
+        <spring.version>6.2.19</spring.version>
         <junit.version>4.13.2</junit.version>
         <log4j.version>1.2.17</log4j.version>
 
@@ -63,9 +63,9 @@
 
         <!-- Servlet API for Tomcat 9 -->
         <dependency>
-            <groupId>javax.servlet</groupId>
-            <artifactId>javax.servlet-api</artifactId>
-            <version>3.1.0</version>
+            <groupId>jakarta.servlet</groupId>
+            <artifactId>jakarta.servlet-api</artifactId>
+            <version>6.0.0</version>
             <scope>provided</scope>
         </dependency>
 
